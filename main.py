@@ -1,7 +1,6 @@
 import pandas as pd
 import sqlite3
 import matplotlib.pyplot as plt
-
 conn=sqlite3.connect("database.db")# نصنع ملف الداتا بيز الي هنضيف في الجداول
 def read_save_unclean(file):
     df=pd.read_csv(file)#تقرا الداتا الي بها اخطا من ملف الاكسل
@@ -22,7 +21,7 @@ def visualize_before(data:pd.DataFrame):
         axes[index].set_title(i, fontsize=11, fontweight="bold", pad=8)  # اسم كل رسمة بمسافة خفيفة فوقها
         axes[index].set_ylabel(i, fontsize=9, fontweight="bold")  # اسم المحور الرأسي
         axes[index].set_xlabel("Row Index", fontsize=8, color="#444444")  # اسم محور X تحت كل رسمة بخط صغير وهادي
-        axes[index].grid(True, linestyle=":", alpha=0.5)  # شبكة مربعات خفيفةw
+       
 
      plt.tight_layout()  # تنظيم العرض
      plt.subplots_adjust(top=0.90, hspace=0.55)  # مسافة فاصلة واسعة ومنظمة (0.55) بين كل رسمة والتانية
@@ -94,29 +93,30 @@ def clean(data:pd.DataFrame):
     
    
          
-    item_num = data['Item'].str.replace('-', '_').str.split('_').str[1].astype(float)
-    data['Price Per Unit'] = data['Price Per Unit'].where(data['Item'].isna(),5.0 + (item_num - 1) * 1.5)
-    data['Price Per Unit']=data['Price Per Unit'].fillna(data['Total Spent']/data["Quantity"])
+    item_num = pd.to_numeric(
+        data["Item"].str.replace("-", "_", regex=False).str.split("_").str[1],
+        errors="coerce"
+    )
 
-    
-    calc_price = 5.0 + (item_num - 1) * 1.5
-    data["Price Per Unit"] = calc_price.fillna(data["Price Per Unit"])
+    # 1 و 2: لو Item فاضي يسيب Price Per Unit زي ما هو، ولو مليان يحسبه من القانون
+    data["Price Per Unit"] = data["Price Per Unit"].where(
+        data["Item"].isna(),
+        5.0 + (item_num - 1) * 1.5
+    )
 
-    # نشيل أي سعر سالب أو صفر عشان نجيبه من Total Spent / Quantity لو متاح
+    # 3: لو السعر لسه فاضي أو مش منطقي (<= 0)، نملاه بقانون القسمة Total Spent / Quantity
     data.loc[data["Price Per Unit"] <= 0, "Price Per Unit"] = None
     data["Price Per Unit"] = data["Price Per Unit"].fillna(data["Total Spent"] / data["Quantity"])
 
-    # 3. لو Item فاضي، نركبه بس لو السعر ليه رقم في price_id والكود موجود
-    p_code = data["Price Per Unit"].round(1).map(price_id)
-    new_item = "Item_" + p_code + "_" + data["code"]
-    new_item = new_item.where(p_code.notna() & data["code"].notna())
-    data["Item"] = data["Item"].fillna(new_item)
-
-    # 4. نحذف الصف اللي لسه ناقصه Item أو Price Per Unit، ونظبط Total Spent
+    # 4: نركب Item لو فاضي، ونحذف الصف لو Item أو Price Per Unit لسه فاضي، ونوحد شكل Item
+    data["Item"] = data["Item"].fillna(
+        "Item_" + data["Price Per Unit"].round(1).map(price_id) + "_" + data["code"]
+    )
     data = data.dropna(subset=["Item", "Price Per Unit"])
-    data["Item"] = data["Item"].str.strip().str.replace("-", "_", regex=False)
+    data["Item"] = data["Item"].astype(str).str.strip().str.replace("-", "_", regex=False)
+
+    # 5: نضرب السعر في الكمية عشان نجيب الإجمالي Total Spent
     data["Total Spent"] = data["Price Per Unit"] * data["Quantity"]
-     
    
     
     cols2=['Payment Method','Location']
@@ -169,7 +169,7 @@ def visualize_after(data:pd.DataFrame):#لعرض الرسومات البياني
              plt.subplots_adjust(top=0.90, hspace=0.55)  # مسافة فاصلة واسعة ومنظمة (0.55) بين كل رسمة والتانية
              plt.show()
 def random_sample(data:pd.DataFrame):#لسحب عينه من الداتا لتاكيد تنضيف تلك الداتا
-     print(data.sample(n=20,random_state=42))
+     print(data.sample(n=20,random_state=42).to_string())
 def save_clean(data:pd.DataFrame):# حفظ الداتا بعد التنضيف
     data.to_sql("clean_version",conn,if_exists="replace",index=False)
    
@@ -178,6 +178,7 @@ def save_clean(data:pd.DataFrame):# حفظ الداتا بعد التنضيف
 
 def main():
  try:
+  
   df= read_save_unclean("data_dirty_v2.csv")# قبل التنضيف
   visualize_before(df)#نعملها رسم بياني
   describe(df)# نوصفها رياضيا
