@@ -130,7 +130,3 @@ This project helped me practice:
 - Working with SQLite databases
 - Connecting Python data-processing code with a database
 - Validating data before and after preprocessing
-
-## Author
-
-Mahmoud Medhat
